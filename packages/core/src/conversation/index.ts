@@ -751,7 +751,7 @@ export function reduceConversationEvent(previous: ConversationState, event: Code
       ...state,
       messages: mergeMessages(state.messages, [incomingMessage], { preserveMissing: true }),
       presentation: appendPresentation(state.presentation, { id: messageId, kind: 'message', turnId: event.turnId },
-        (row) => row.kind === 'message' && row.turnId === event.turnId && row.id.startsWith('user:')),
+        (row) => Boolean(event.turnId) && row.kind === 'message' && row.turnId === event.turnId && row.id.startsWith('user:')),
     }
   }
 

@@ -20,6 +20,8 @@ export const DEFAULT_CODY_MARKDOWN_LABELS: CodyMarkdownLabels = {
 }
 
 const markdown = new MarkdownIt({ breaks: true, html: false, linkify: true, typographer: false })
+const defaultValidateLink = markdown.validateLink
+markdown.validateLink = href => defaultValidateLink(href) || Boolean(fileUrlLink(href))
 markdown.use(taskLists, { enabled: false, label: true, labelAfter: true })
 markdown.use(footnote)
 
@@ -61,7 +63,7 @@ const defaultCodeInline = markdown.renderer.rules.code_inline
 markdown.renderer.rules.code_inline = (tokens, index, options, env, self) => {
   const value = tokens[index].content
   const match = value.match(/^(.+?\.[A-Za-z0-9_-]{1,12})(?::(\d+))?$/u)
-  if (!match || /\s/u.test(value)) return defaultCodeInline ? defaultCodeInline(tokens, index, options, env, self) : self.renderToken(tokens, index, options)
+  if (!match || /\s/u.test(value) || matchingLinkOpen(tokens, index)) return defaultCodeInline ? defaultCodeInline(tokens, index, options, env, self) : self.renderToken(tokens, index, options)
   const path = markdown.utils.escapeHtml(match[1])
   const line = match[2] ?? ''
   const labels = (env.labels as CodyMarkdownLabels | undefined) ?? DEFAULT_CODY_MARKDOWN_LABELS
@@ -70,12 +72,24 @@ markdown.renderer.rules.code_inline = (tokens, index, options, env, self) => {
 
 type LocalFileLink = { path: string; line: string }
 
+function fileUrlLink(href: string): LocalFileLink | undefined {
+  const match = href.match(/^file:\/\/(?:localhost)?(\/(?!\/)[^?#]+)(?:#L?(\d+))?$/iu)
+  if (!match) return undefined
+  try {
+    const path = decodeURIComponent(match[1])
+    if (path.startsWith('//') || /[\u0000-\u001f\u007f\\]/u.test(path)) return undefined
+    return { path, line: match[2] ?? '' }
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * Identifies Markdown links that can be handled by the product's workspace
- * file preview. External, fragment and protocol links deliberately remain
- * ordinary anchors so Core never broadens a product's readable roots.
+ * Recognizes links for the product's workspace preview. The product still
+ * decides which paths can be read.
  */
 function localFileLink(href: string): LocalFileLink | undefined {
+  if (/^file:/iu.test(href)) return fileUrlLink(href)
   if (!href || /^(?:[A-Za-z][A-Za-z\d+.-]*:|\/\/|#)/u.test(href)) return undefined
   const match = href.match(/^(.*?)(?:#L?(\d+))?$/u)
   const path = match?.[1] ?? href
@@ -106,7 +120,8 @@ markdown.renderer.rules.link_open = (tokens, index, options, env, self) => {
   if (localFile) {
     const labels = (env.labels as CodyMarkdownLabels | undefined) ?? DEFAULT_CODY_MARKDOWN_LABELS
     const path = markdown.utils.escapeHtml(localFile.path)
-    return `<button type="button" class="markdown-file-link" data-markdown-action="open-file" data-file-path="${path}" data-file-line="${localFile.line}" title="${labels.openFile(path)}">`
+    const title = markdown.utils.escapeHtml(labels.openFile(localFile.path))
+    return `<button type="button" class="markdown-file-link" data-markdown-action="open-file" data-file-path="${path}" data-file-line="${localFile.line}" title="${title}">`
   }
   if (/^https?:\/\//u.test(href)) {
     token.attrSet('target', '_blank')
@@ -120,6 +135,17 @@ markdown.renderer.rules.link_close = (tokens, index, options, env, self) => {
   const href = matchingLinkOpen(tokens, index)?.attrGet('href') ?? ''
   if (localFileLink(href)) return '</button>'
   return defaultLinkClose ? defaultLinkClose(tokens, index, options, env, self) : self.renderToken(tokens, index, options)
+}
+
+const defaultImage = markdown.renderer.rules.image
+markdown.renderer.rules.image = (tokens, index, options, env, self) => {
+  const token = tokens[index]
+  // MarkdownIt also uses validateLink for images. Only file-preview buttons
+  // should consume local file URLs, so leave local images as alt text.
+  if (fileUrlLink(token.attrGet('src') ?? '')) {
+    return markdown.utils.escapeHtml(self.renderInlineAsText(token.children ?? [], options, env))
+  }
+  return defaultImage ? defaultImage(tokens, index, options, env, self) : self.renderToken(tokens, index, options)
 }
 
 /** Renders safe, product-neutral Markdown. Raw HTML is intentionally disabled before sanitization. */

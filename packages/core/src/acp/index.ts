@@ -154,6 +154,19 @@ export class AcpSessionHost {
       return response.sessions.map((item) => ({ sessionId: item.sessionId, ...(item.title ? { title: item.title } : {}), ...(item.cwd ? { cwd: item.cwd } : {}) }))
     } finally { await this.closeConnection(opened) }
   }
+  async loadHistory(sessionId: string, cwd: string, timeoutMs: number): Promise<SessionUpdate[]> {
+    const updates: SessionUpdate[] = []
+    const opened = await this.openConnection(timeoutMs, (nativeId, update) => {
+      if (nativeId === sessionId) updates.push(update)
+    })
+    try {
+      if (!opened.capabilities.loadSession) return []
+      await withTimeout(opened.connection.agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers: [] }), timeoutMs, 'ACP 历史读取')
+      return updates
+    } finally {
+      await this.closeConnection(opened)
+    }
+  }
   async close(session: AcpSession): Promise<void> { this.terminate(session) }
   terminate(session: AcpSession): void {
     if (session.closed) return
@@ -163,7 +176,7 @@ export class AcpSessionHost {
   async closeAll(): Promise<void> { await Promise.all([...this.sessions.values()].map((session) => this.close(session))) }
   static supportsImage(session: AcpSession): boolean { return session.capabilities.promptCapabilities?.image === true }
 
-  private async openConnection(timeoutMs?: number): Promise<{ process: ChildProcessWithoutNullStreams; connection: ClientConnection; capabilities: NonNullable<InitializeResponse['agentCapabilities']>; attach: (session: AcpSession) => void }> {
+  private async openConnection(timeoutMs?: number, onUpdate?: (sessionId: string, update: SessionUpdate) => void): Promise<{ process: ChildProcessWithoutNullStreams; connection: ClientConnection; capabilities: NonNullable<InitializeResponse['agentCapabilities']>; attach: (session: AcpSession) => void }> {
     const { command, args } = splitAcpCommand(this.options.command)
     const process = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...globalThis.process.env, ...this.options.env } })
     let stderrTail = ''
@@ -182,6 +195,7 @@ export class AcpSessionHost {
     let session: AcpSession | undefined
     let initialCommands: { sessionId: string; commands: AcpAvailableCommand[] } | undefined
     app.onNotification(methods.client.session.update, ({ params }) => {
+      onUpdate?.(params.sessionId, params.update)
       if (params.update.sessionUpdate === 'available_commands_update') {
         if (!session) initialCommands = { sessionId: params.sessionId, commands: params.update.availableCommands }
         else if (params.sessionId === session.sessionId) session.availableCommands = params.update.availableCommands
@@ -231,3 +245,5 @@ export class AcpSessionHost {
   private async closeConnection(opened: { process: ChildProcessWithoutNullStreams; connection: ClientConnection }): Promise<void> { opened.connection.close(); if (!opened.process.killed) opened.process.kill() }
   private assertOwned(session: AcpSession): void { if (this.sessions.get(session.bindingId) !== session || session.closed) throw new Error('ACP conversation runtime is not available') }
 }
+
+export { AcpxSessionHost, type AcpxSession } from './acpx.js'

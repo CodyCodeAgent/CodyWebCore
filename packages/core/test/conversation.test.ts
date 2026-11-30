@@ -150,6 +150,21 @@ describe('conversation core', () => {
     ])
   })
 
+  it('keeps replayed messages without Turn IDs in transcript order before live turns', () => {
+    const base = { threadId: 'thread-1', atIso: '2026-01-01T00:00:00.000Z' }
+    const state = reduceConversationEvents(createConversationState('thread-1'), [
+      { ...base, id: 'startup', type: 'user.completed', data: { text: 'Read the workspace context' } },
+      { ...base, id: 'first-answer', type: 'assistant.completed', data: { text: 'Context loaded' } },
+      { ...base, id: 'question', type: 'user.completed', data: { text: 'Ready?' } },
+      { ...base, id: 'reply', type: 'assistant.completed', data: { text: 'Yes' } },
+      { ...base, id: 'follow-up', type: 'user.completed', turnId: 'live', data: { text: 'Ready?' } },
+      { ...base, id: 'live-answer', type: 'assistant.completed', turnId: 'live', data: { text: 'Still ready' } },
+    ])
+
+    const messages = conversationFeedFromState(state).flatMap(entry => entry.kind === 'message' ? [entry.message.text] : [])
+    expect(messages).toEqual(['Read the workspace context', 'Context loaded', 'Ready?', 'Yes', 'Ready?', 'Still ready'])
+  })
+
   it('orders a later bound Turn after the earlier Turn even when its optimistic ref arrived first', () => {
     const base = { threadId: 'thread-1', atIso: '2026-01-01T00:00:00.000Z' }
     const state = reduceConversationEvents(createConversationState('thread-1'), [

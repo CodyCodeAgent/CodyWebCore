@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0
+
+- Add a shared acpx host for ACP session connection, prompts, and native history replay.
+- Preserve the order of historical user messages when the provider omits Turn IDs.
+- Render Markdown file links with readable labels and workspace-local file references.
+
 ## 0.47.0
 
 - Retain ACP commands announced at session startup and expose the current list to clients for Skill discovery.
