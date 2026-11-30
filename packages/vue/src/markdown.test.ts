@@ -34,6 +34,33 @@ describe('renderCodyMarkdown', () => {
     expect(html).toContain('href="/workspace/specs/test/report.md#overview"')
   })
 
+  it('renders Gemini file URLs as labelled workspace preview buttons', () => {
+    const container = document.createElement('div')
+    container.innerHTML = renderCodyMarkdown([
+      '已读取 [context.md](file:///workspace/docs/context.md)。',
+      '> 查看 [`发布计划.md`](file://localhost/workspace/docs/%E5%8F%91%E5%B8%83%20%E8%AE%A1%E5%88%92.md#L12)',
+    ].join('\n\n'))
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('button[data-markdown-action="open-file"]')]
+    expect(buttons.map(button => [button.textContent, button.dataset.filePath, button.dataset.fileLine])).toEqual([
+      ['context.md', '/workspace/docs/context.md', ''],
+      ['发布计划.md', '/workspace/docs/发布 计划.md', '12'],
+    ])
+    expect(buttons[1]?.querySelector('code')?.textContent).toBe('发布计划.md')
+    expect(container.textContent).not.toContain('file://')
+  })
+
+  it('keeps unsafe file URLs out of preview actions and browser file requests', () => {
+    const container = document.createElement('div')
+    container.innerHTML = renderCodyMarkdown([
+      '[远程文件](file://example.com/share/readme.md)',
+      '[异常路径](file:///%2Fworkspace/docs/context.md)',
+      '[无效路径](file:///workspace/%00context.md)',
+      '![本地图片](file:///workspace/docs/screenshot.png)',
+    ].join('\n\n'))
+    expect(container.querySelector('a[href^="file:"], button, img')).toBeNull()
+    expect(container.textContent).toContain('本地图片')
+  })
+
   it('makes a partial streaming code fence renderable', () => {
     expect(stabilizeStreamingMarkdown('```ts\nconst answer = 42')).toMatch(/```$/u)
   })

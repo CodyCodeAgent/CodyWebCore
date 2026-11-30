@@ -557,7 +557,7 @@ export function reduceConversationEvent(previous, event) {
         return {
             ...state,
             messages: mergeMessages(state.messages, [incomingMessage], { preserveMissing: true }),
-            presentation: appendPresentation(state.presentation, { id: messageId, kind: 'message', turnId: event.turnId }, (row) => row.kind === 'message' && row.turnId === event.turnId && row.id.startsWith('user:')),
+            presentation: appendPresentation(state.presentation, { id: messageId, kind: 'message', turnId: event.turnId }, (row) => Boolean(event.turnId) && row.kind === 'message' && row.turnId === event.turnId && row.id.startsWith('user:')),
         };
     }
     if (event.type === 'assistant.delta') {

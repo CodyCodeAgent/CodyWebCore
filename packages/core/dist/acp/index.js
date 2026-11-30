@@ -118,6 +118,22 @@ export class AcpSessionHost {
             await this.closeConnection(opened);
         }
     }
+    async loadHistory(sessionId, cwd, timeoutMs) {
+        const updates = [];
+        const opened = await this.openConnection(timeoutMs, (nativeId, update) => {
+            if (nativeId === sessionId)
+                updates.push(update);
+        });
+        try {
+            if (!opened.capabilities.loadSession)
+                return [];
+            await withTimeout(opened.connection.agent.request(methods.agent.session.load, { sessionId, cwd, mcpServers: [] }), timeoutMs, 'ACP 历史读取');
+            return updates;
+        }
+        finally {
+            await this.closeConnection(opened);
+        }
+    }
     async close(session) { this.terminate(session); }
     terminate(session) {
         if (session.closed)
@@ -132,7 +148,7 @@ export class AcpSessionHost {
     }
     async closeAll() { await Promise.all([...this.sessions.values()].map((session) => this.close(session))); }
     static supportsImage(session) { return session.capabilities.promptCapabilities?.image === true; }
-    async openConnection(timeoutMs) {
+    async openConnection(timeoutMs, onUpdate) {
         const { command, args } = splitAcpCommand(this.options.command);
         const process = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...globalThis.process.env, ...this.options.env } });
         let stderrTail = '';
@@ -151,6 +167,7 @@ export class AcpSessionHost {
         let session;
         let initialCommands;
         app.onNotification(methods.client.session.update, ({ params }) => {
+            onUpdate?.(params.sessionId, params.update);
             if (params.update.sessionUpdate === 'available_commands_update') {
                 if (!session)
                     initialCommands = { sessionId: params.sessionId, commands: params.update.availableCommands };
@@ -212,4 +229,5 @@ export class AcpSessionHost {
     assertOwned(session) { if (this.sessions.get(session.bindingId) !== session || session.closed)
         throw new Error('ACP conversation runtime is not available'); }
 }
+export { AcpxSessionHost } from './acpx.js';
 //# sourceMappingURL=index.js.map

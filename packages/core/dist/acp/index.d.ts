@@ -73,6 +73,7 @@ export declare class AcpSessionHost {
     cancel(session: AcpSession): Promise<void>;
     setConfigOption(session: AcpSession, configId: string, value: string): Promise<void>;
     list(cwd: string): Promise<AcpNativeSessionSummary[]>;
+    loadHistory(sessionId: string, cwd: string, timeoutMs: number): Promise<SessionUpdate[]>;
     close(session: AcpSession): Promise<void>;
     terminate(session: AcpSession): void;
     closeAll(): Promise<void>;
@@ -82,4 +83,5 @@ export declare class AcpSessionHost {
     private closeConnection;
     private assertOwned;
 }
+export { AcpxSessionHost, type AcpxSession } from './acpx.js';
 //# sourceMappingURL=index.d.ts.map
