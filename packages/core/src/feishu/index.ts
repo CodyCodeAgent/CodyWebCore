@@ -194,11 +194,29 @@ function richContent(value: unknown): ParsedContent {
   }
 }
 
+function firstCardHeading(value: unknown): string {
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      const heading = firstCardHeading(child)
+      if (heading) return heading
+    }
+    return ''
+  }
+  const item = record(value)
+  if (!item) return ''
+  if (item.tag === 'markdown') {
+    const firstLine = string(item.content).split(/\r?\n/u).find(line => line.trim()) ?? ''
+    const heading = cleanText(firstLine.replace(/<\/?[^>]+>/gu, '').replace(/\*\*/gu, ''))
+    if (heading) return heading.slice(0, 240)
+  }
+  return firstCardHeading(item.elements) || firstCardHeading(item.columns)
+}
+
 function cardContent(value: unknown): ParsedContent {
   const root = record(value)
   if (!root) return { text: '', title: '', attachments: [] }
   const header = record(root.header)
-  const title = string(record(header?.title)?.content || root.title)
+  const title = string(record(header?.title)?.content || root.title) || firstCardHeading(record(root.body)?.elements || root.elements)
   const text: string[] = []
   const attachments: ChannelAttachment[] = []
   const fields: Array<{ label: string; value: string }> = []

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.48.1
+
+- Derive a routing title from the first nested Markdown heading when an incoming Feishu card v2 has no header title.
+
 ## 0.48.0
 
 - Add a shared acpx host for ACP session connection, prompts, and native history replay.
