@@ -141,12 +141,32 @@ function richContent(value) {
         attachments: [...new Map(attachments.map(attachment => [`${attachment.type}:${attachment.id}`, attachment])).values()],
     };
 }
+function firstCardHeading(value) {
+    if (Array.isArray(value)) {
+        for (const child of value) {
+            const heading = firstCardHeading(child);
+            if (heading)
+                return heading;
+        }
+        return '';
+    }
+    const item = record(value);
+    if (!item)
+        return '';
+    if (item.tag === 'markdown') {
+        const firstLine = string(item.content).split(/\r?\n/u).find(line => line.trim()) ?? '';
+        const heading = cleanText(firstLine.replace(/<\/?[^>]+>/gu, '').replace(/\*\*/gu, ''));
+        if (heading)
+            return heading.slice(0, 240);
+    }
+    return firstCardHeading(item.elements) || firstCardHeading(item.columns);
+}
 function cardContent(value) {
     const root = record(value);
     if (!root)
         return { text: '', title: '', attachments: [] };
     const header = record(root.header);
-    const title = string(record(header?.title)?.content || root.title);
+    const title = string(record(header?.title)?.content || root.title) || firstCardHeading(record(root.body)?.elements || root.elements);
     const text = [];
     const attachments = [];
     const fields = [];

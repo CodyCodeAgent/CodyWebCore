@@ -123,6 +123,25 @@ describe('normalizeFeishuMessage', () => {
     expect(message).toMatchObject({ text: 'P0 发布告警', content: { type: 'interactive', title: 'P0 发布告警' } })
   })
 
+  it('uses the first nested markdown heading when a v2 card has no header title', () => {
+    const message = normalizeFeishuMessage(config, { event: {
+      sender: { sender_type: 'app', sender_id: { app_id: 'cli_alert' } },
+      message: {
+        message_id: 'om_v2_alert', chat_id: 'oc_1', chat_type: 'group', message_type: 'interactive',
+        content: JSON.stringify({ schema: '2.0', header: {}, body: { elements: [
+          { tag: 'column_set', columns: [{ tag: 'column', elements: [
+            { tag: 'markdown', content: "<font color='green'>**【已恢复】【CRITICAL】服务错误率**</font>" },
+          ] }] },
+          { tag: 'markdown', content: '**服务:** example.service' },
+        ] } }),
+      },
+    } })
+    expect(message).toMatchObject({
+      content: { type: 'interactive', title: '【已恢复】【CRITICAL】服务错误率' },
+      text: expect.stringContaining('example.service'),
+    })
+  })
+
   it('extracts card body text and image resources', () => {
     const message = normalizeFeishuMessage(config, { event: {
       sender: { sender_type: 'user', sender_id: { open_id: 'ou_user' } },
